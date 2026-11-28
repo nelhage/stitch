@@ -692,6 +692,65 @@ fn ssh_stderr_reported_when_open_fails() {
     assert!(ssh < ours, "{log}");
 }
 
+/// When the remote shell cannot find the remote `stitch`, the client says
+/// how to fix that, after the shell's own message and our error.
+#[test]
+fn hint_when_remote_stitch_not_found() {
+    let env = Env::new();
+    // `tests/fake-ssh` exits with the status of its last relay; a real ssh
+    // exits with the remote command's, which this stand-in does too.
+    let ssh = env.path("direct-ssh");
+    fs::write(
+        &ssh,
+        "#!/bin/sh\n\
+         while [ $# -gt 0 ]; do case \"$1\" in -o) shift 2 ;; -T) shift ;; *) break ;; esac; done\n\
+         shift\n\
+         exec sh -c \"$*\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&ssh, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+    let run = |remote: &str| {
+        let out = env
+            .command()
+            .args(["tunnel", "--ssh"])
+            .arg(&ssh)
+            .args(["--remote-stitch", remote, "example.com", "--", "cat"])
+            .env("STITCH_LOG", "warn")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{:?}", out.status);
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+
+    let missing = "stitch-not-installed-anywhere";
+    let err = run(missing);
+    let lines: Vec<&str> = err.lines().collect();
+    let ours = lines
+        .iter()
+        .position(|l| l.starts_with("stitch: cannot open the session"))
+        .unwrap_or_else(|| panic!("{err}"));
+    assert!(
+        lines[..ours].iter().any(|l| l.contains(missing)),
+        "the shell's message comes first: {err}"
+    );
+    let hints = &lines[ours + 1..];
+    assert!(
+        !hints.is_empty() && hints.iter().all(|l| l.starts_with("hint: ")),
+        "{err}"
+    );
+    let hints = hints.join("\n");
+    assert!(hints.contains("exit status 127"), "{err}");
+    assert!(hints.contains("ssh example.com 'echo $PATH'"), "{err}");
+    assert!(hints.contains("--remote-stitch"), "{err}");
+
+    // Any other failure to reply gets no hint.
+    let err = run("exit 3;");
+    assert!(err.contains("exit status: 3"), "{err}");
+    assert!(!err.contains("hint:"), "{err}");
+}
+
 #[test]
 fn ssh_stderr_hidden_once_open() {
     let env = Env::new();

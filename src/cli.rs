@@ -317,6 +317,9 @@ pub fn main() -> i32 {
         Ok(code) => code,
         Err(e) => {
             eprintln!("stitch: {e:#}");
+            if let Some(failed) = e.downcast_ref::<crate::client::RemoteStitchFailed>() {
+                eprint!("{}", failed.hint());
+            }
             1
         }
     }
