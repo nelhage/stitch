@@ -29,6 +29,9 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
 
+mod common;
+use common::write_executable;
+
 const STITCH: &str = env!("CARGO_BIN_EXE_stitch");
 
 /// Generous bound on anything we wait for.
@@ -186,16 +189,14 @@ impl Sshd {
                 let text = fs::read_to_string(&log).unwrap_or_default();
                 if text.contains("Server listening") {
                     let wrapper = d.join("ssh");
-                    fs::write(
+                    write_executable(
                         &wrapper,
-                        format!(
+                        &format!(
                             "#!/bin/sh\nexec {} -F {}/ssh_config \"$@\"\n",
                             ssh.display(),
                             d.display()
                         ),
-                    )
-                    .unwrap();
-                    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+                    );
                     return Some(Sshd {
                         dir,
                         child,
