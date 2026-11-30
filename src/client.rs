@@ -23,8 +23,10 @@ use crate::core::Config;
 use crate::handshake::{self, ErrorCode, ErrorReply, HandshakeError, Message, Target};
 use crate::runtime::{App, Channel, Event, Pump};
 
+mod hint;
 mod policy;
 mod stderr;
+pub use hint::RemoteStitchFailed;
 use policy::{HANGUP_TIMEOUT, ResumePolicy};
 use stderr::SshStderr;
 
@@ -62,7 +64,10 @@ pub struct TunnelArgs {
 /// - Spawns `<ssh> [-o OPT]... -T <host> <remote_stitch> _server-shim`, using
 ///   the child's stdin/stdout as the channel. Sends an `open` (epoch 0) and
 ///   waits, with no timeout of its own, for the reply; if the open fails,
-///   returns an error (non-zero exit).
+///   returns an error (non-zero exit). If `ssh` exits without a reply with
+///   the status by which the remote shell says that it could not run the
+///   remote `stitch` (127 or 126), the error is a [`RemoteStitchFailed`],
+///   whose hint the CLI prints after it.
 /// - Captures each `ssh`'s stderr until its handshake is done. If the open
 ///   fails, copies what its `ssh` wrote to our stderr, for the user; if a
 ///   resume fails, logs it (at `info`). Once a handshake has succeeded,
@@ -171,7 +176,12 @@ async fn handshake(
         Err(HandshakeError::Eof | HandshakeError::Truncated) => {
             let status = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
             return Err(match status {
-                Ok(Ok(status)) => anyhow!("ssh exited ({status}) without a reply from the server"),
+                Ok(Ok(status)) => {
+                    match RemoteStitchFailed::from_status(&args.host, &args.remote_stitch, status) {
+                        Some(e) => e.into(),
+                        None => anyhow!("ssh exited ({status}) without a reply from the server"),
+                    }
+                }
                 _ => anyhow!("connection closed without a reply from the server"),
             });
         }
