@@ -1,8 +1,10 @@
 # `stitch`: Resilient, roamable, `ssh`
 
-`stitch` behaves just like `ssh`, except that it recovers transparently after a network failure or a roaming client. You can `stitch ssh` into a server at the office, close your laptop and go home, and when you open it up again, the connection will recover transparently with no data loss or disruption.
+Run `stitch ssh HOST`, and it behaves exactly like `ssh HOST`, except that your session recovers transparently with no loss of data or disruption to the remote process after a networking migration. You can close your laptop and go home, and when you open it up again, the connection will recover transparently with no data loss or disruption.
 
-Importantly, unlikely [some other tools](#comparison), `stitch` runs **entirely** over `ssh`. It requires no additional firewall or networking configuration, and it does not open up any new authentication mechanisms. `stitch` is designed to work almost anywhere that `ssh` does, and to be easy to audit or reason about from a security perspective.
+All of your local terminal features, such as scrollback, clipboard integration, or mouse reporting, will work normally.
+
+Unlikely [some other tools](#comparison), `stitch` runs **entirely** over `ssh`. It requires no additional firewall or networking configuration, and it does not open up any new authentication mechanisms. `stitch` is designed to work almost anywhere that `ssh` does, and to be easy to audit or reason about from a security perspective.
 
 ## Installation
 
