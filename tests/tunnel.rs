@@ -21,6 +21,9 @@ use nix::sys::signal::{Signal, kill, killpg};
 use nix::unistd::Pid;
 use stitch::handshake::{self, ErrorCode, Message};
 
+mod common;
+use common::write_executable;
+
 const STITCH: &str = env!("CARGO_BIN_EXE_stitch");
 
 /// Generous bound on anything we wait for.
@@ -700,15 +703,13 @@ fn hint_when_remote_stitch_not_found() {
     // `tests/fake-ssh` exits with the status of its last relay; a real ssh
     // exits with the remote command's, which this stand-in does too.
     let ssh = env.path("direct-ssh");
-    fs::write(
+    write_executable(
         &ssh,
         "#!/bin/sh\n\
          while [ $# -gt 0 ]; do case \"$1\" in -o) shift 2 ;; -T) shift ;; *) break ;; esac; done\n\
          shift\n\
          exec sh -c \"$*\"\n",
-    )
-    .unwrap();
-    fs::set_permissions(&ssh, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    );
 
     let run = |remote: &str| {
         let out = env
@@ -799,14 +800,10 @@ fn host_cannot_inject_ssh_options() {
     // A stand-in for ssh which records that, and how, it was run.
     let ran = env.path("ssh-ran");
     let recorder = env.path("record-ssh");
-    fs::write(
+    write_executable(
         &recorder,
-        format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\n", ran.display()),
-    )
-    .unwrap();
-    let mut perms = fs::metadata(&recorder).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    fs::set_permissions(&recorder, perms).unwrap();
+        &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\n", ran.display()),
+    );
 
     // The planted files: `*.stitch` matches both, and the first, unquoted,
     // is `-oProxyCommand=...` to `stitch tunnel`, which passes `-o` options
@@ -920,8 +917,7 @@ exec {stitch} "$@"
         dir = env.dir.path().display(),
         stitch = STITCH,
     );
-    fs::write(&remote, script).unwrap();
-    fs::set_permissions(&remote, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    write_executable(&remote, &script);
     let mut t = env.tunnel_with(&["--", "cat"], |cmd| {
         cmd.env("STITCH_REMOTE", &remote);
     });
@@ -1200,8 +1196,7 @@ exec {stitch} "$@"
         dir = env.dir.path().display(),
         stitch = STITCH,
     );
-    fs::write(&remote, script).unwrap();
-    fs::set_permissions(&remote, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    write_executable(&remote, &script);
     remote
 }
 
